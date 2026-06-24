@@ -33,12 +33,11 @@ export const PRIMARY_AFFILIATE: Affiliate = {
   ],
 };
 
-// 比較・併記用のサブ案件（離脱を回収する2枚目のカード）
-// TODO: マネーフォワードはA8で未掲載。他ASP（もしも/バリュコマ/afb等）で
-//       計測リンクを取得したら url と impressionPixel を差し替える。
+// 比較・併記用のサブ案件（離脱を回収する2枚目のカード）／ マネーフォワード（A8.net 計測リンク反映済み）
 export const SECONDARY_AFFILIATE: Affiliate = {
   name: "マネーフォワード クラウド確定申告",
-  url: "#",
+  url: "https://px.a8.net/svt/ejp?a8mat=4B648F+DG1GD6+4JGQ+60WN6",
+  impressionPixel: "https://www11.a8.net/0.gif?a8mat=4B648F+DG1GD6+4JGQ+60WN6",
   pitch: "銀行・カードと連携して、入力作業そのものをゼロに。",
   benefits: [
     "口座・カードを繋ぐだけで明細を自動取込",
