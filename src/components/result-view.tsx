@@ -23,7 +23,8 @@ import {
 import { AffiliateCard } from "@/components/affiliate-card";
 import type { ReceiptRow } from "@/lib/types";
 import { ACCOUNT_OPTIONS } from "@/lib/types";
-import { downloadCsv } from "@/lib/csv";
+import { downloadCsv, CSV_FORMATS, type CsvFormat } from "@/lib/csv";
+import { estimatePain } from "@/lib/estimate";
 import { PRIMARY_AFFILIATE, SECONDARY_AFFILIATE } from "@/lib/affiliate";
 
 type Props = {
@@ -36,6 +37,7 @@ type Props = {
 
 export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Props) {
   const [downloaded, setDownloaded] = useState(false);
+  const [format, setFormat] = useState<CsvFormat>("general");
 
   function updateRow(id: string, patch: Partial<ReceiptRow>) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -59,11 +61,13 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
   }
 
   function handleDownload() {
-    downloadCsv(rows, "receipts.csv");
+    downloadCsv(rows, format);
     setDownloaded(true);
   }
 
   const total = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const pain = estimatePain(rows.length);
+  const formatHint = CSV_FORMATS.find((f) => f.value === format)?.hint ?? "";
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-8">
@@ -191,14 +195,66 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
             （{rows.length}件）
           </span>
         </div>
-        <Button size="lg" onClick={handleDownload} disabled={rows.length === 0}>
-          <Download className="size-5" />
-          CSVをダウンロード
-        </Button>
+        <div className="flex flex-col items-stretch gap-1 sm:items-end">
+          <div className="flex items-center gap-2">
+            <select
+              value={format}
+              onChange={(e) => setFormat(e.target.value as CsvFormat)}
+              aria-label="CSV出力形式"
+              className="h-11 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {CSV_FORMATS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+            <Button size="lg" onClick={handleDownload} disabled={rows.length === 0}>
+              <Download className="size-5" />
+              CSVをダウンロード
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">列：{formatHint}</p>
+        </div>
       </div>
 
       {/* ============ CTA②：CSV出力まわりのアフィリエイト導線 ============ */}
       <div className="rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/10 to-transparent p-5 sm:p-6">
+        {/* ① 痛みの数値化：抽出枚数から“自分ごとの損失時間”を逆算して提示 */}
+        {pain.count > 0 && (
+          <div className="mb-5 rounded-xl bg-card p-4">
+            <p className="text-sm text-muted-foreground">
+              この入力作業、実はこれだけの手間がかかっています
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-3">
+              <div>
+                <p className="text-xs text-muted-foreground">今回</p>
+                <p className="text-2xl font-bold">
+                  {pain.count}
+                  <span className="ml-0.5 text-base font-medium">枚</span>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  手入力なら約{pain.minutes}分・¥{total.toLocaleString("ja-JP")}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">毎月続けると年間</p>
+                <p className="text-2xl font-bold text-primary">
+                  約{pain.annualHours}
+                  <span className="ml-0.5 text-base font-medium">時間</span>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {pain.annualReceipts}枚ぶんの入力作業
+                </p>
+              </div>
+            </div>
+            <p className="mt-3 text-sm leading-relaxed">
+              クラウド会計ソフトなら、この<strong>年間約{pain.annualHours}時間</strong>の手入力が、
+              撮影するだけで<strong>ほぼゼロ</strong>になります。
+            </p>
+          </div>
+        )}
+
         {downloaded ? (
           <div className="mb-5 flex items-start gap-3 rounded-xl bg-card p-4">
             <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" />
