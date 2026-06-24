@@ -22,48 +22,84 @@ export default function Home() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rows, setRows] = useState<ReceiptRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  async function handleFileSelected(file: File, preview: string) {
-    // 直前のプレビューURLを解放
+  // 1枚ぶんの抽出。失敗時は例外を投げる。
+  async function extractRowsFromFile(file: File): Promise<ReceiptRow[]> {
+    // クライアント側でリサイズ＆JPEG正規化してから送信
+    const { base64, mediaType } = await prepareImageForUpload(file);
+
+    const res = await fetch("/api/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ imageBase64: base64, mediaType }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error ?? "解析に失敗しました。");
+    }
+
+    const newRows: ReceiptRow[] = Array.isArray(data.rows) ? data.rows : [];
+    if (newRows.length === 0) {
+      throw new Error("領収書を読み取れませんでした。");
+    }
+    return newRows;
+  }
+
+  async function handleFilesSelected(files: File[]) {
+    if (files.length === 0) return;
+
+    // 直前のプレビューURLを解放し、1枚目をサムネ用に表示
     if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(preview);
+    setPreviewUrl(URL.createObjectURL(files[0]));
     setError(null);
+    setNotice(null);
+    setProgress({ current: 0, total: files.length });
     setPhase("loading");
 
-    try {
-      // クライアント側でリサイズ＆JPEG正規化してから送信
-      const { base64, mediaType } = await prepareImageForUpload(file);
+    // 1枚ずつ順番に解析（レート制限に優しく、進捗も出せる）
+    const collected: ReceiptRow[] = [];
+    const failures: string[] = [];
 
-      const res = await fetch("/api/extract", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: base64, mediaType }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data?.error ?? "解析に失敗しました。");
+    for (let i = 0; i < files.length; i++) {
+      setProgress({ current: i + 1, total: files.length });
+      try {
+        collected.push(...(await extractRowsFromFile(files[i])));
+      } catch (e) {
+        failures.push(files[i].name || `画像${i + 1}`);
+        // 失敗しても残りの画像は続行
+        console.warn("抽出失敗:", files[i].name, e);
       }
-
-      const newRows: ReceiptRow[] = Array.isArray(data.rows) ? data.rows : [];
-      if (newRows.length === 0) {
-        throw new Error(
-          "領収書を読み取れませんでした。明るく・全体が写るように撮り直してお試しください。",
-        );
-      }
-
-      // 既存の行に追記（1枚ずつ読み込んでテーブルを育てる）
-      setRows((prev) => [...prev, ...newRows]);
-      setPhase("result");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "解析に失敗しました。");
-      setPhase("error");
     }
+
+    setProgress(null);
+
+    // 1枚も読み取れなかった場合のみエラー画面へ
+    if (collected.length === 0) {
+      setError(
+        files.length > 1
+          ? `${files.length}枚すべて読み取れませんでした。明るく・全体が写るように撮り直してお試しください。`
+          : "領収書を読み取れませんでした。明るく・全体が写るように撮り直してお試しください。",
+      );
+      setPhase("error");
+      return;
+    }
+
+    // 既存の行に追記（複数枚ぶんをまとめて追加）
+    setRows((prev) => [...prev, ...collected]);
+    setNotice(
+      failures.length > 0
+        ? `${files.length}枚中 ${failures.length}枚は読み取れませんでした（${failures.join("、")}）。残りを追加しました。`
+        : null,
+    );
+    setPhase("result");
   }
 
   function handleAddMore() {
     setError(null);
+    setNotice(null);
     setPhase("upload");
   }
 
@@ -72,6 +108,8 @@ export default function Home() {
     setPreviewUrl(null);
     setRows([]);
     setError(null);
+    setNotice(null);
+    setProgress(null);
     setPhase("upload");
   }
 
@@ -122,7 +160,7 @@ export default function Home() {
               </div>
             )}
 
-            <UploadZone onFileSelected={handleFileSelected} />
+            <UploadZone onFilesSelected={handleFilesSelected} />
 
             {!hasRows && (
               <div className="mx-auto mt-12 grid max-w-3xl gap-4 sm:grid-cols-3">
@@ -146,7 +184,9 @@ export default function Home() {
           </>
         )}
 
-        {phase === "loading" && <LoadingOverlay />}
+        {phase === "loading" && (
+          <LoadingOverlay current={progress?.current} total={progress?.total} />
+        )}
 
         {phase === "error" && (
           <div className="mx-auto max-w-md space-y-6 py-10 text-center">
@@ -174,13 +214,21 @@ export default function Home() {
         )}
 
         {phase === "result" && (
-          <ResultView
-            rows={rows}
-            setRows={setRows}
-            previewUrl={previewUrl}
-            onAddMore={handleAddMore}
-            onReset={handleReset}
-          />
+          <div className="space-y-6">
+            {notice && (
+              <div className="mx-auto flex max-w-5xl items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-900">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <span>{notice}</span>
+              </div>
+            )}
+            <ResultView
+              rows={rows}
+              setRows={setRows}
+              previewUrl={previewUrl}
+              onAddMore={handleAddMore}
+              onReset={handleReset}
+            />
+          </div>
         )}
       </div>
 

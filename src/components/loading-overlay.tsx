@@ -6,10 +6,18 @@ import { buttonVariants } from "@/components/ui/button";
 import { LOADING_PITCHES, PRIMARY_AFFILIATE } from "@/lib/affiliate";
 import { cn } from "@/lib/utils";
 
+type Props = {
+  /** 一括解析時の現在処理枚数（1始まり） */
+  current?: number;
+  /** 一括解析時の総枚数 */
+  total?: number;
+};
+
 // 解析中の体感待ち時間を「課題の自覚」に変えるCTA①。
 // スピナーの裏でメッセージを順送りし、最後にアフィリエイトボタンを出す。
-export function LoadingOverlay() {
+export function LoadingOverlay({ current, total }: Props = {}) {
   const [step, setStep] = useState(0);
+  const showProgress = typeof total === "number" && total > 1;
 
   useEffect(() => {
     if (step >= LOADING_PITCHES.length - 1) return;
@@ -28,7 +36,7 @@ export function LoadingOverlay() {
 
       <div className="min-h-24 space-y-3">
         <p className="text-sm font-medium uppercase tracking-wider text-primary">
-          AI 解析中
+          AI 解析中{showProgress ? `（${current} / ${total} 枚）` : ""}
         </p>
         <p className="text-lg font-semibold leading-relaxed text-foreground transition-opacity">
           {LOADING_PITCHES[step]}

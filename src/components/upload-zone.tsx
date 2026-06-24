@@ -1,25 +1,32 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImageUp, Camera, ShieldCheck } from "lucide-react";
+import { ImageUp, Camera, Layers } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  onFileSelected: (file: File, previewUrl: string) => void;
+  /** 選択／ドロップされた画像ファイル（複数可）をまとめて渡す */
+  onFilesSelected: (files: File[]) => void;
 };
 
-export function UploadZone({ onFileSelected }: Props) {
+export function UploadZone({ onFilesSelected }: Props) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
 
-  function handleFile(file: File | undefined) {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
+  function handleFiles(fileList: FileList | null | undefined) {
+    if (!fileList || fileList.length === 0) return;
+    const all = Array.from(fileList);
+    const images = all.filter((f) => f.type.startsWith("image/"));
+
+    if (images.length === 0) {
       alert("画像ファイル（JPG / PNG / HEIC など）をアップロードしてください。");
       return;
     }
-    const previewUrl = URL.createObjectURL(file);
-    onFileSelected(file, previewUrl);
+    if (images.length < all.length) {
+      alert(`画像以外の ${all.length - images.length} 件はスキップしました。`);
+    }
+    onFilesSelected(images);
   }
 
   return (
@@ -39,7 +46,7 @@ export function UploadZone({ onFileSelected }: Props) {
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          handleFile(e.dataTransfer.files?.[0]);
+          handleFiles(e.dataTransfer.files);
         }}
         className={cn(
           "group relative flex cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed px-6 py-16 text-center transition-colors",
@@ -56,7 +63,7 @@ export function UploadZone({ onFileSelected }: Props) {
             領収書をドラッグ＆ドロップ
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            または、タップして写真を選択（スマホ撮影もOK）
+            または、タップして写真を選択（複数枚まとめてOK）
           </p>
         </div>
 
@@ -65,7 +72,7 @@ export function UploadZone({ onFileSelected }: Props) {
             <Camera className="size-3.5" /> JPG / PNG / HEIC
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1">
-            <ShieldCheck className="size-3.5" /> 1枚ずつアップロード
+            <Layers className="size-3.5" /> 複数枚を一括アップロード
           </span>
         </div>
 
@@ -73,10 +80,30 @@ export function UploadZone({ onFileSelected }: Props) {
           ref={inputRef}
           type="file"
           accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => handleFiles(e.target.files)}
+        />
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*"
           capture="environment"
           className="hidden"
-          onChange={(e) => handleFile(e.target.files?.[0])}
+          onChange={(e) => handleFiles(e.target.files)}
         />
+      </div>
+
+      {/* モバイル向け：その場でカメラ撮影（1枚） */}
+      <div className="mt-3 flex justify-center">
+        <button
+          type="button"
+          onClick={() => cameraRef.current?.click()}
+          className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/40"
+        >
+          <Camera className="size-4" />
+          カメラで撮影（1枚）
+        </button>
       </div>
 
       <p className="mt-4 text-center text-xs text-muted-foreground">
