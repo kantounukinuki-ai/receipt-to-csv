@@ -1,0 +1,211 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { ACCOUNT_OPTIONS } from "@/lib/types";
+
+export const runtime = "nodejs";
+// 画像解析はそれなりに時間がかかるので余裕を持たせる（Vercel等での実行上限に応じて調整）
+export const maxDuration = 60;
+
+// ユーザーが ANTHROPIC_MODEL を指定しなければ最新の最上位モデルを使う。
+// コスト優先なら "claude-haiku-4-5"、バランス重視なら "claude-sonnet-4-6" に差し替え可能。
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-4-8";
+
+// Anthropic Vision がサポートする画像形式
+const SUPPORTED_MEDIA_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
+
+// ============================================================
+// AI向けシステムプロンプト（領収書データ化の精度がCVRの前提）
+// ============================================================
+const SYSTEM_PROMPT = `あなたは日本の個人事業主の経理を支援する、領収書・レシート読み取りの専門AIです。
+アップロードされた画像から、確定申告・記帳に使える正確な取引データを抽出します。
+
+# 抽出する項目（1取引ごと）
+- date: 取引日。必ず西暦の "YYYY-MM-DD" 形式。和暦（令和/平成）は西暦に変換する（例: 令和6年5月3日 → 2024-05-03）。年の記載がなければ、レシート全体の文脈から最も妥当な年を推定する。日付が全く読み取れない場合は空文字 ""。
+- amount: 支払総額（税込の合計金額）の数値のみ。円記号・カンマ・小数点・「円」などは含めず、整数で返す（例: ¥1,980 → 1980）。「合計」「お会計」「ご利用金額」に相当する最終的な税込総額を採用する。複数候補があれば税込総額を優先。
+- payee: 支払先（店舗名・会社名・施設名）。ロゴや発行者名から判断する。屋号と運営会社が併記されている場合は、利用者が識別しやすい店舗名を優先。
+- account: 推測される勘定科目。必ず次のいずれかから最も適切なものを1つ選ぶ:
+  ${ACCOUNT_OPTIONS.join(" / ")}
+  判断指針の例: 電車・タクシー・ガソリン→旅費交通費、文房具・備品→消耗品費、カフェ等での打合せ→会議費、飲食接待→接待交際費、携帯・ネット→通信費、書籍・新聞→新聞図書費、電気・ガス・水道→水道光熱費、広告出稿→広告宣伝費、お茶・お菓子等の備品→福利厚生費。判断がつかないものは「雑費」。
+
+# ルール
+- 画像内に複数の領収書・レシートが写っている場合は、それぞれを別々の項目として配列で返す。
+- 推測はするが、読み取れない情報を創作（ハルシネーション）しない。読めない項目は妥当な範囲の推定にとどめ、全く不明なら date は空文字、payee も空文字、amount は読み取れた数値、なければ 0 とする。
+- 領収書・レシートが1枚も写っていない場合は空の配列を返す。
+- 出力は指定されたJSONスキーマに厳密に従う。`;
+
+// 構造化出力スキーマ（JSONの妥当性をAPI側で保証）
+const RECEIPT_SCHEMA = {
+  type: "object",
+  properties: {
+    receipts: {
+      type: "array",
+      description: "抽出した領収書・レシートの一覧",
+      items: {
+        type: "object",
+        properties: {
+          date: { type: "string", description: 'YYYY-MM-DD 形式。不明なら ""' },
+          amount: { type: "integer", description: "税込総額の整数（円）" },
+          payee: { type: "string", description: "支払先" },
+          account: { type: "string", description: "勘定科目" },
+        },
+        required: ["date", "amount", "payee", "account"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["receipts"],
+  additionalProperties: false,
+} as const;
+
+type ExtractedReceipt = {
+  date: string;
+  amount: number;
+  payee: string;
+  account: string;
+};
+
+export async function POST(req: Request) {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    return Response.json(
+      {
+        error:
+          "サーバーに ANTHROPIC_API_KEY が設定されていません。.env.local を確認してください。",
+      },
+      { status: 500 },
+    );
+  }
+
+  let body: { imageBase64?: string; mediaType?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "リクエストの形式が不正です。" }, { status: 400 });
+  }
+
+  const { imageBase64, mediaType } = body;
+  if (!imageBase64 || !mediaType) {
+    return Response.json(
+      { error: "画像データが含まれていません。" },
+      { status: 400 },
+    );
+  }
+  if (!SUPPORTED_MEDIA_TYPES.has(mediaType)) {
+    return Response.json(
+      {
+        error:
+          "対応していない画像形式です。JPEG / PNG / WebP の画像をアップロードしてください。",
+      },
+      { status: 415 },
+    );
+  }
+
+  const client = new Anthropic({ apiKey });
+
+  try {
+    const message = await client.messages.create({
+      model: MODEL,
+      max_tokens: 2048,
+      system: SYSTEM_PROMPT,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: mediaType as
+                  | "image/jpeg"
+                  | "image/png"
+                  | "image/gif"
+                  | "image/webp",
+                data: imageBase64,
+              },
+            },
+            {
+              type: "text",
+              text: "この画像に写っている領収書・レシートの情報を抽出してください。",
+            },
+          ],
+        },
+      ],
+      // 構造化出力でJSONの妥当性を保証する
+      output_config: {
+        format: {
+          type: "json_schema",
+          schema: RECEIPT_SCHEMA,
+        },
+      },
+    });
+
+    // 安全性フィルタ等で拒否された場合
+    if (message.stop_reason === "refusal") {
+      return Response.json(
+        { error: "この画像は解析できませんでした。別の画像でお試しください。" },
+        { status: 422 },
+      );
+    }
+
+    const textBlock = message.content.find((b) => b.type === "text");
+    if (!textBlock || textBlock.type !== "text") {
+      return Response.json(
+        { error: "解析結果を取得できませんでした。もう一度お試しください。" },
+        { status: 502 },
+      );
+    }
+
+    let parsed: { receipts?: ExtractedReceipt[] };
+    try {
+      parsed = JSON.parse(textBlock.text);
+    } catch {
+      return Response.json(
+        { error: "解析結果の形式が不正でした。もう一度お試しください。" },
+        { status: 502 },
+      );
+    }
+
+    const receipts = Array.isArray(parsed.receipts) ? parsed.receipts : [];
+
+    // フロントのテーブル行に正規化（id付与・型の堅牢化）
+    const rows = receipts.map((r, i) => ({
+      id: `api-${Date.now()}-${i}`,
+      date: typeof r.date === "string" ? r.date : "",
+      amount: Number.isFinite(Number(r.amount)) ? Math.round(Number(r.amount)) : 0,
+      payee: typeof r.payee === "string" ? r.payee : "",
+      account: typeof r.account === "string" ? r.account : "",
+    }));
+
+    return Response.json({ rows });
+  } catch (error) {
+    // SDKの型付き例外でユーザー向けメッセージを出し分ける
+    if (error instanceof Anthropic.AuthenticationError) {
+      return Response.json(
+        { error: "APIキーが無効です。ANTHROPIC_API_KEY を確認してください。" },
+        { status: 401 },
+      );
+    }
+    if (error instanceof Anthropic.RateLimitError) {
+      return Response.json(
+        { error: "アクセスが集中しています。少し時間をおいて再度お試しください。" },
+        { status: 429 },
+      );
+    }
+    if (error instanceof Anthropic.APIError) {
+      console.error("Anthropic API error:", error.status, error.message);
+      return Response.json(
+        { error: "AI解析中にエラーが発生しました。もう一度お試しください。" },
+        { status: 502 },
+      );
+    }
+    console.error("Unexpected error in /api/extract:", error);
+    return Response.json(
+      { error: "予期しないエラーが発生しました。もう一度お試しください。" },
+      { status: 500 },
+    );
+  }
+}

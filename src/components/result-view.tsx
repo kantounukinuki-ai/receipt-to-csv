@@ -1,0 +1,238 @@
+"use client";
+
+import { useState, type Dispatch, type SetStateAction } from "react";
+import Image from "next/image";
+import {
+  Download,
+  Trash2,
+  Plus,
+  CheckCircle2,
+  RotateCcw,
+  ScanLine,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AffiliateCard } from "@/components/affiliate-card";
+import type { ReceiptRow } from "@/lib/types";
+import { ACCOUNT_OPTIONS } from "@/lib/types";
+import { downloadCsv } from "@/lib/csv";
+import { PRIMARY_AFFILIATE, SECONDARY_AFFILIATE } from "@/lib/affiliate";
+
+type Props = {
+  rows: ReceiptRow[];
+  setRows: Dispatch<SetStateAction<ReceiptRow[]>>;
+  previewUrl: string | null;
+  onAddMore: () => void;
+  onReset: () => void;
+};
+
+export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Props) {
+  const [downloaded, setDownloaded] = useState(false);
+
+  function updateRow(id: string, patch: Partial<ReceiptRow>) {
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  }
+
+  function deleteRow(id: string) {
+    setRows((prev) => prev.filter((r) => r.id !== id));
+  }
+
+  function addRow() {
+    setRows((prev) => [
+      ...prev,
+      {
+        id: `row-${Date.now()}`,
+        date: "",
+        amount: 0,
+        payee: "",
+        account: "",
+      },
+    ]);
+  }
+
+  function handleDownload() {
+    downloadCsv(rows, "receipts.csv");
+    setDownloaded(true);
+  }
+
+  const total = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-8">
+      {/* ヘッダ：画像プレビュー + 概要 */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          {previewUrl && (
+            <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border bg-muted">
+              <Image
+                src={previewUrl}
+                alt="アップロードした領収書"
+                fill
+                sizes="64px"
+                className="object-cover"
+                unoptimized
+              />
+            </div>
+          )}
+          <div>
+            <h2 className="text-xl font-bold">抽出結果</h2>
+            <p className="text-sm text-muted-foreground">
+              AIが読み取った内容です。誤認識があればその場で修正できます。
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={onAddMore}>
+            <ScanLine className="size-4" />
+            領収書を追加
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onReset}>
+            <RotateCcw className="size-4" />
+            最初からやり直す
+          </Button>
+        </div>
+      </div>
+
+      {/* 編集可能テーブル（モバイルは横スクロール） */}
+      <div className="overflow-x-auto rounded-xl border">
+        <Table className="min-w-[640px]">
+          <TableHeader>
+            <TableRow className="bg-muted/50">
+              <TableHead className="w-40">日付</TableHead>
+              <TableHead className="w-32 text-right">金額（円）</TableHead>
+              <TableHead>支払先</TableHead>
+              <TableHead className="w-44">勘定科目</TableHead>
+              <TableHead className="w-12" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell>
+                  <Input
+                    type="date"
+                    value={row.date}
+                    onChange={(e) => updateRow(row.id, { date: e.target.value })}
+                    className="h-9"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    value={row.amount}
+                    onChange={(e) =>
+                      updateRow(row.id, { amount: Number(e.target.value) })
+                    }
+                    className="h-9 text-right"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    value={row.payee}
+                    onChange={(e) => updateRow(row.id, { payee: e.target.value })}
+                    className="h-9"
+                    placeholder="支払先"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    value={row.account}
+                    onChange={(e) =>
+                      updateRow(row.id, { account: e.target.value })
+                    }
+                    list="account-options"
+                    className="h-9"
+                    placeholder="勘定科目"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => deleteRow(row.id)}
+                    aria-label="行を削除"
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <datalist id="account-options">
+          {ACCOUNT_OPTIONS.map((a) => (
+            <option key={a} value={a} />
+          ))}
+        </datalist>
+      </div>
+
+      {/* フッタ操作行 */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <Button variant="outline" size="sm" onClick={addRow}>
+            <Plus className="size-4" />
+            行を追加
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            合計{" "}
+            <span className="font-semibold text-foreground">
+              ¥{total.toLocaleString("ja-JP")}
+            </span>
+            （{rows.length}件）
+          </span>
+        </div>
+        <Button size="lg" onClick={handleDownload} disabled={rows.length === 0}>
+          <Download className="size-5" />
+          CSVをダウンロード
+        </Button>
+      </div>
+
+      {/* ============ CTA②：CSV出力まわりのアフィリエイト導線 ============ */}
+      <div className="rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/10 to-transparent p-5 sm:p-6">
+        {downloaded ? (
+          <div className="mb-5 flex items-start gap-3 rounded-xl bg-card p-4">
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" />
+            <div>
+              <p className="font-semibold">CSVの出力が完了しました！</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                …でも、ここから会計ソフトへの<strong>インポート作業</strong>がまだ残っていませんか？
+                最初からクラウド会計ソフトを使えば、この手間すら<strong>ゼロ</strong>になります。
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="mb-5">
+            <p className="text-lg font-bold">この作業、毎月・毎年くり返しますか？</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              撮影 → 解析 → 修正 → CSV出力 → 会計ソフトへ取込。
+              クラウド会計ソフトなら、この一連の流れが「撮るだけ」で完結します。
+            </p>
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AffiliateCard
+            affiliate={PRIMARY_AFFILIATE}
+            highlight
+            ctaLabel="無料で自動化を試す"
+          />
+          <AffiliateCard affiliate={SECONDARY_AFFILIATE} ctaLabel="無料プランを見る" />
+        </div>
+
+        <p className="mt-4 text-center text-xs text-muted-foreground">
+          ※ 上記はPR表記。リンク先サービスの利用は無料で始められます。
+        </p>
+      </div>
+    </div>
+  );
+}
