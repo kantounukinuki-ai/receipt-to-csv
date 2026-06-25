@@ -231,12 +231,6 @@ export default function Home() {
           </div>
         )}
       </div>
-
-      <footer className="mt-10 border-t py-6">
-        <p className="text-center text-xs text-muted-foreground">
-          ※ 本ページにはアフィリエイト広告（PR）を含みます。
-        </p>
-      </footer>
     </main>
   );
 }

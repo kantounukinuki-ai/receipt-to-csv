@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   RotateCcw,
   ScanLine,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,11 +22,36 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AffiliateCard } from "@/components/affiliate-card";
-import type { ReceiptRow } from "@/lib/types";
+import { ComparisonTable } from "@/components/comparison-table";
+import type { ReceiptRow, ReceiptField } from "@/lib/types";
 import { ACCOUNT_OPTIONS } from "@/lib/types";
 import { downloadCsv, CSV_FORMATS, type CsvFormat } from "@/lib/csv";
 import { estimatePain } from "@/lib/estimate";
 import { PRIMARY_AFFILIATE, SECONDARY_AFFILIATE } from "@/lib/affiliate";
+import { cn } from "@/lib/utils";
+
+// 勘定科目の妥当性チェック用（候補外＝要確認とみなす）
+const ACCOUNT_SET = new Set<string>(ACCOUNT_OPTIONS);
+
+// セル単位の「要確認」判定：AIの自己申告 ＋ 明らかな欠損のヒューリスティック。
+function fieldNeedsReview(row: ReceiptRow, field: ReceiptField): boolean {
+  if (row.needsReview?.includes(field)) return true;
+  switch (field) {
+    case "date":
+      return !/^\d{4}-\d{2}-\d{2}$/.test(row.date);
+    case "amount":
+      return !(Number(row.amount) > 0);
+    case "payee":
+      return row.payee.trim() === "";
+    case "account":
+      return !ACCOUNT_SET.has(row.account);
+    default:
+      return false;
+  }
+}
+
+// 要確認セルの強調スタイル
+const REVIEW_CLASS = "border-amber-400 bg-amber-50 focus-visible:ring-amber-400";
 
 type Props = {
   rows: ReceiptRow[];
@@ -40,7 +66,17 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
   const [format, setFormat] = useState<CsvFormat>("general");
 
   function updateRow(id: string, patch: Partial<ReceiptRow>) {
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.id !== id) return r;
+        const next = { ...r, ...patch };
+        // 編集された項目はAIの「要確認」申告を解除する（ヒューリスティック判定は継続）
+        if (r.needsReview?.length) {
+          next.needsReview = r.needsReview.filter((f) => !(f in patch));
+        }
+        return next;
+      }),
+    );
   }
 
   function deleteRow(id: string) {
@@ -68,6 +104,12 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
   const total = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const pain = estimatePain(rows.length);
   const formatHint = CSV_FORMATS.find((f) => f.value === format)?.hint ?? "";
+
+  const REVIEW_FIELDS: ReceiptField[] = ["date", "amount", "payee", "account"];
+  const reviewCount = rows.reduce(
+    (n, row) => n + REVIEW_FIELDS.filter((f) => fieldNeedsReview(row, f)).length,
+    0,
+  );
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-8">
@@ -105,6 +147,18 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
         </div>
       </div>
 
+      {/* 要確認セルの案内（AIが自信を持てなかった項目＋欠損） */}
+      {reviewCount > 0 && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span>
+            AIが読み取りに自信を持てなかった項目が{" "}
+            <span className="font-semibold">{reviewCount}件</span>{" "}
+            あります。<span className="font-semibold">黄色いセル</span>を確認・修正してください。
+          </span>
+        </div>
+      )}
+
       {/* 編集可能テーブル（モバイルは横スクロール） */}
       <div className="overflow-x-auto rounded-xl border">
         <Table className="min-w-[640px]">
@@ -125,7 +179,8 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
                     type="date"
                     value={row.date}
                     onChange={(e) => updateRow(row.id, { date: e.target.value })}
-                    className="h-9"
+                    aria-invalid={fieldNeedsReview(row, "date")}
+                    className={cn("h-9", fieldNeedsReview(row, "date") && REVIEW_CLASS)}
                   />
                 </TableCell>
                 <TableCell>
@@ -136,15 +191,20 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
                     onChange={(e) =>
                       updateRow(row.id, { amount: Number(e.target.value) })
                     }
-                    className="h-9 text-right"
+                    aria-invalid={fieldNeedsReview(row, "amount")}
+                    className={cn(
+                      "h-9 text-right",
+                      fieldNeedsReview(row, "amount") && REVIEW_CLASS,
+                    )}
                   />
                 </TableCell>
                 <TableCell>
                   <Input
                     value={row.payee}
                     onChange={(e) => updateRow(row.id, { payee: e.target.value })}
-                    className="h-9"
                     placeholder="支払先"
+                    aria-invalid={fieldNeedsReview(row, "payee")}
+                    className={cn("h-9", fieldNeedsReview(row, "payee") && REVIEW_CLASS)}
                   />
                 </TableCell>
                 <TableCell>
@@ -154,8 +214,9 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
                       updateRow(row.id, { account: e.target.value })
                     }
                     list="account-options"
-                    className="h-9"
                     placeholder="勘定科目"
+                    aria-invalid={fieldNeedsReview(row, "account")}
+                    className={cn("h-9", fieldNeedsReview(row, "account") && REVIEW_CLASS)}
                   />
                 </TableCell>
                 <TableCell>
@@ -284,6 +345,9 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
           />
           <AffiliateCard affiliate={SECONDARY_AFFILIATE} ctaLabel="無料プランを見る" />
         </div>
+
+        {/* freee vs マネーフォワード 比較表（離脱前の最後の後押し） */}
+        <ComparisonTable />
 
         <p className="mt-4 text-center text-xs text-muted-foreground">
           ※ 上記はPR表記。リンク先サービスの利用は無料で始められます。

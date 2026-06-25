@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { ACCOUNT_OPTIONS } from "@/lib/types";
+import { ACCOUNT_OPTIONS, type ReceiptField } from "@/lib/types";
+
+const VALID_FIELDS: ReceiptField[] = ["date", "amount", "payee", "account"];
 
 export const runtime = "nodejs";
 // 画像解析はそれなりに時間がかかるので余裕を持たせる（Vercel等での実行上限に応じて調整）
@@ -31,9 +33,11 @@ const SYSTEM_PROMPT = `あなたは日本の個人事業主の経理を支援す
   ${ACCOUNT_OPTIONS.join(" / ")}
   判断指針の例: 電車・タクシー・ガソリン→旅費交通費、文房具・備品→消耗品費、カフェ等での打合せ→会議費、飲食接待→接待交際費、携帯・ネット→通信費、書籍・新聞→新聞図書費、電気・ガス・水道→水道光熱費、広告出稿→広告宣伝費、お茶・お菓子等の備品→福利厚生費。判断がつかないものは「雑費」。
 
+- low_confidence_fields: 上記4項目のうち、画像のぼやけ・かすれ・記載の曖昧さ等で「自信が持てない／推測に頼った」フィールド名だけを配列で挙げる（"date" / "amount" / "payee" / "account"）。明確に読み取れた項目は含めない。すべて自信があれば空配列 [] を返す。ユーザーの目視確認を促すための申告なので、迷ったら含める。
+
 # ルール
 - 画像内に複数の領収書・レシートが写っている場合は、それぞれを別々の項目として配列で返す。
-- 推測はするが、読み取れない情報を創作（ハルシネーション）しない。読めない項目は妥当な範囲の推定にとどめ、全く不明なら date は空文字、payee も空文字、amount は読み取れた数値、なければ 0 とする。
+- 推測はするが、読み取れない情報を創作（ハルシネーション）しない。読めない項目は妥当な範囲の推定にとどめ、全く不明なら date は空文字、payee も空文字、amount は読み取れた数値、なければ 0 とする（その場合は当該フィールドを low_confidence_fields に含める）。
 - 領収書・レシートが1枚も写っていない場合は空の配列を返す。
 - 出力は指定されたJSONスキーマに厳密に従う。`;
 
@@ -51,8 +55,16 @@ const RECEIPT_SCHEMA = {
           amount: { type: "integer", description: "税込総額の整数（円）" },
           payee: { type: "string", description: "支払先" },
           account: { type: "string", description: "勘定科目" },
+          low_confidence_fields: {
+            type: "array",
+            description: "自信が持てない（要確認の）フィールド名の一覧。確実な項目は含めない。",
+            items: {
+              type: "string",
+              enum: ["date", "amount", "payee", "account"],
+            },
+          },
         },
-        required: ["date", "amount", "payee", "account"],
+        required: ["date", "amount", "payee", "account", "low_confidence_fields"],
         additionalProperties: false,
       },
     },
@@ -66,6 +78,7 @@ type ExtractedReceipt = {
   amount: number;
   payee: string;
   account: string;
+  low_confidence_fields?: string[];
 };
 
 export async function POST(req: Request) {
@@ -178,6 +191,11 @@ export async function POST(req: Request) {
       amount: Number.isFinite(Number(r.amount)) ? Math.round(Number(r.amount)) : 0,
       payee: typeof r.payee === "string" ? r.payee : "",
       account: typeof r.account === "string" ? r.account : "",
+      needsReview: Array.isArray(r.low_confidence_fields)
+        ? (r.low_confidence_fields.filter((f): f is ReceiptField =>
+            VALID_FIELDS.includes(f as ReceiptField),
+          ))
+        : [],
     }));
 
     return Response.json({ rows });
