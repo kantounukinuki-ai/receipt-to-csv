@@ -4,8 +4,9 @@ import { ScanLine } from "lucide-react";
 import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: `プライバシーポリシー｜${SITE.name}`,
+  title: "プライバシーポリシー",
   description: `${SITE.name}のプライバシーポリシー（個人情報・画像・Cookie・外部送信の取り扱い）。`,
+  alternates: { canonical: "/privacy" },
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

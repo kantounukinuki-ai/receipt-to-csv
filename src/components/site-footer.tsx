@@ -10,11 +10,17 @@ export function SiteFooter() {
           <Link href="/" className="hover:text-foreground">
             ホーム
           </Link>
+          <Link href="/guides/kanjokamoku" className="hover:text-foreground">
+            勘定科目ガイド
+          </Link>
           <Link href="/about" className="hover:text-foreground">
             運営者情報
           </Link>
           <Link href="/privacy" className="hover:text-foreground">
             プライバシーポリシー
+          </Link>
+          <Link href="/terms" className="hover:text-foreground">
+            利用規約
           </Link>
         </nav>
         <p className="text-center text-xs text-muted-foreground">

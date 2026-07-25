@@ -4,8 +4,9 @@ import { ScanLine } from "lucide-react";
 import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: `運営者情報｜${SITE.name}`,
+  title: "運営者情報",
   description: `${SITE.name}の運営者情報・お問い合わせ先。`,
+  alternates: { canonical: "/about" },
 };
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { UploadZone } from "@/components/upload-zone";
 import { LoadingOverlay } from "@/components/loading-overlay";
 import { ResultView } from "@/components/result-view";
+import { HomeContent } from "@/components/home-content";
 import { prepareImageForUpload } from "@/lib/image";
 import type { ReceiptRow } from "@/lib/types";
 
@@ -181,6 +182,9 @@ export default function Home() {
                 />
               </div>
             )}
+
+            {/* SEO用の本文コンテンツ（初回のアップロード画面でのみ表示） */}
+            {!hasRows && <HomeContent />}
           </>
         )}
 

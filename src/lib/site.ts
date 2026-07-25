@@ -16,3 +16,19 @@ export const SITE = {
   /** 事業内容（運営者情報ページ用） */
   business: "領収書・レシートのデータ化ツールの提供、およびアフィリエイト広告による情報提供",
 } as const;
+
+// ============================================================
+// サイトの公開URL（正規URL/canonical・sitemap・OGPで使用）。
+// ------------------------------------------------------------
+// 本番ドメインは お名前.com で取得し Vercel に割り当てた aidevelope.jp。
+// ステージング等で一時的に別URLを使いたい場合のみ、環境変数
+// NEXT_PUBLIC_SITE_URL で上書きできる。末尾スラッシュは付けない。
+// ============================================================
+const PRODUCTION_URL = "https://aidevelope.jp";
+
+export function getSiteUrl(): string {
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL;
+  if (explicit) return explicit.replace(/\/+$/, "");
+
+  return PRODUCTION_URL;
+}
