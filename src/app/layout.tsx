@@ -81,11 +81,13 @@ export default function RootLayout({
         {children}
         <SiteFooter />
         <Analytics />
-        {/* Google AdSense ローダー（全ページ・広告配信/自動広告用） */}
+        {/* Google AdSense ローダー。
+            beforeInteractive で初期HTMLの<head>に実タグとして出力される
+            （＝AdSenseの「コードスニペット」所有権確認が通る形）。 */}
         <Script
           id="adsbygoogle-init"
           async
-          strategy="afterInteractive"
+          strategy="beforeInteractive"
           crossOrigin="anonymous"
           src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
         />
