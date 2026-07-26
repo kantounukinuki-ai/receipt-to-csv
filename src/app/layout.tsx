@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import { Analytics } from "@vercel/analytics/next";
 import { SiteFooter } from "@/components/site-footer";
 import { SITE, getSiteUrl } from "@/lib/site";
 import "./globals.css";
+
+// Google AdSense の発行者ID。ローダー＋確認用メタタグの両方で使用する。
+const ADSENSE_CLIENT = "ca-pub-6540000207014864";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -57,6 +61,10 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  // AdSense のサイト確認用メタタグ（初期HTMLの<head>に出力される）
+  other: {
+    "google-adsense-account": ADSENSE_CLIENT,
+  },
 };
 
 export default function RootLayout({
@@ -73,6 +81,14 @@ export default function RootLayout({
         {children}
         <SiteFooter />
         <Analytics />
+        {/* Google AdSense ローダー（全ページ・広告配信/自動広告用） */}
+        <Script
+          id="adsbygoogle-init"
+          async
+          strategy="afterInteractive"
+          crossOrigin="anonymous"
+          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
+        />
       </body>
     </html>
   );
