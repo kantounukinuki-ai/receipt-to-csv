@@ -49,7 +49,11 @@ export default function AboutPage() {
               {SITE.contactEmail}
             </a>
             <p className="mt-1 text-xs text-muted-foreground">
-              お問い合わせは原則メールにて承ります。
+              お問い合わせは原則メールにて承ります。詳しくは
+              <Link href="/contact" className="text-primary underline">
+                お問い合わせページ
+              </Link>
+              をご覧ください。
             </p>
           </Row>
           <Row label="プライバシー">

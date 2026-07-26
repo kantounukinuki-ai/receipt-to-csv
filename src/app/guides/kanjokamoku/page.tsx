@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ScanLine, ArrowRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { ComparisonTable } from "@/components/comparison-table";
+import { RelatedGuides } from "@/components/related-guides";
 import { SITE, getSiteUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -187,6 +188,8 @@ export default function KanjokamokuGuidePage() {
           </p>
           <ComparisonTable />
         </section>
+
+        <RelatedGuides currentSlug="/guides/kanjokamoku" />
 
         <div className="border-t pt-6 text-sm">
           <Link href="/" className="text-primary underline">

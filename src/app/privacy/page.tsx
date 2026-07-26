@@ -95,7 +95,11 @@ export default function PrivacyPage() {
             <a href={`mailto:${SITE.contactEmail}`} className="text-primary underline">
               {SITE.contactEmail}
             </a>
-            までご連絡ください。
+            、または
+            <Link href="/contact" className="text-primary underline">
+              お問い合わせページ
+            </Link>
+            よりご連絡ください。
           </p>
         </Section>
 

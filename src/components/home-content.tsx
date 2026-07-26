@@ -7,7 +7,9 @@ import {
   Wallet,
   Building2,
   Store,
+  ArrowRight,
 } from "lucide-react";
+import { GUIDES } from "@/lib/guides";
 
 // ============================================================
 // トップページの本文コンテンツ（SEO用）。
@@ -200,13 +202,29 @@ export function HomeContent() {
             <Card key={u.title} {...u} />
           ))}
         </div>
-        <p className="text-center text-sm text-muted-foreground">
-          勘定科目の選び方に迷ったら、
-          <Link href="/guides/kanjokamoku" className="text-primary underline">
-            勘定科目ガイド
-          </Link>
-          もあわせてご覧ください。
-        </p>
+      </div>
+
+      {/* お役立ちガイド（内部リンク） */}
+      <div className="space-y-6">
+        <h2 className="text-center text-lg font-bold">お役立ちガイド</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {GUIDES.map((g) => (
+            <Link
+              key={g.slug}
+              href={g.slug}
+              className="flex flex-col rounded-xl border bg-card p-5 hover:border-primary/50"
+            >
+              <span className="font-semibold">{g.title}</span>
+              <span className="mt-1 flex-1 text-sm text-muted-foreground">
+                {g.description}
+              </span>
+              <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary">
+                読む
+                <ArrowRight className="size-4" />
+              </span>
+            </Link>
+          ))}
+        </div>
       </div>
 
       {/* FAQ */}
