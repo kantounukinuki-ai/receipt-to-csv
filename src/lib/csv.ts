@@ -28,19 +28,19 @@ export const CSV_FORMATS: {
   {
     value: "general",
     label: "汎用CSV（Excel）",
-    hint: "日付・金額・支払先・勘定科目",
+    hint: "日付・金額・消費税額・税率・支払先・勘定科目・登録番号",
     filename: "receipts.csv",
   },
   {
     value: "freee",
     label: "freee 向け",
-    hint: "収支区分・発生日・勘定科目・金額・取引先",
+    hint: "収支区分・発生日・勘定科目・税率・金額・消費税額・取引先・登録番号",
     filename: "receipts_freee.csv",
   },
   {
     value: "mf",
     label: "マネーフォワード 向け",
-    hint: "取引日・借方/貸方科目・金額・摘要",
+    hint: "取引日・借方/貸方科目・金額・税率・消費税額・摘要・登録番号",
     filename: "receipts_mf.csv",
   },
 ];
@@ -51,20 +51,66 @@ type RowBuilder = {
 };
 
 const BUILDERS: Record<CsvFormat, RowBuilder> = {
-  // 汎用：人が見ても分かるシンプルな4列
+  // 汎用：人が見ても分かるシンプルな構成（インボイス項目も付与）
   general: {
-    header: ["日付", "金額", "支払先", "勘定科目"],
-    row: (r) => [r.date, String(r.amount), r.payee, r.account],
+    header: ["日付", "金額", "消費税額", "税率", "支払先", "勘定科目", "登録番号"],
+    row: (r) => [
+      r.date,
+      String(r.amount),
+      String(r.taxAmount),
+      r.taxRate,
+      r.payee,
+      r.account,
+      r.registrationNumber,
+    ],
   },
   // freee：支出取引の取込向け（収支区分は「支出」固定）
   freee: {
-    header: ["収支区分", "発生日", "勘定科目", "金額", "取引先"],
-    row: (r) => ["支出", r.date, r.account, String(r.amount), r.payee],
+    header: [
+      "収支区分",
+      "発生日",
+      "勘定科目",
+      "税率",
+      "金額",
+      "消費税額",
+      "取引先",
+      "登録番号",
+    ],
+    row: (r) => [
+      "支出",
+      r.date,
+      r.account,
+      r.taxRate,
+      String(r.amount),
+      String(r.taxAmount),
+      r.payee,
+      r.registrationNumber,
+    ],
   },
   // マネーフォワード：仕訳形式（貸方は現金支払いを既定とする）
   mf: {
-    header: ["取引日", "借方勘定科目", "借方金額", "貸方勘定科目", "貸方金額", "摘要"],
-    row: (r) => [r.date, r.account, String(r.amount), "現金", String(r.amount), r.payee],
+    header: [
+      "取引日",
+      "借方勘定科目",
+      "借方金額",
+      "貸方勘定科目",
+      "貸方金額",
+      "税率",
+      "消費税額",
+      "摘要",
+      "登録番号",
+    ],
+    row: (r) => [
+      r.date,
+      r.account,
+      String(r.amount),
+      "現金",
+      String(r.amount),
+      r.taxRate,
+      String(r.taxAmount),
+      r.payee,
+      r.registrationNumber,
+    ],
   },
 };
 

@@ -33,6 +33,16 @@ const SYSTEM_PROMPT = `あなたは日本の個人事業主の経理を支援す
   ${ACCOUNT_OPTIONS.join(" / ")}
   判断指針の例: 電車・タクシー・ガソリン→旅費交通費、文房具・備品→消耗品費、カフェ等での打合せ→会議費、飲食接待→接待交際費、携帯・ネット→通信費、書籍・新聞→新聞図書費、電気・ガス・水道→水道光熱費、広告出稿→広告宣伝費、お茶・お菓子等の備品→福利厚生費。判断がつかないものは「雑費」。
 
+# インボイス・消費税に関する項目（確定申告の実務で使う）
+- registration_number: 適格請求書発行事業者の登録番号。「T」＋13桁の数字（例: T1234567890123）。レシート/領収書に記載があればその文字列を正確に返す。記載がなければ空文字 ""。「登録番号」「インボイス番号」「適格請求書発行事業者番号」等の近くにある。
+- tax_rate: その領収書に適用された消費税の税率区分。次のいずれかを返す。
+  ・標準税率のみ → "10%"
+  ・軽減税率のみ（飲食料品・新聞など。多くは「※」印） → "8%"
+  ・10%と8%が混在 → "10%・8%"
+  ・消費税の対象外（非課税・不課税。運賃の一部や公的手数料など） → "対象外"
+  ・税率が読み取れない → "" （空文字）
+- tax_amount: 消費税額（円）の整数のみ。「消費税」「内税」「(10%対象 税)」等の記載から採用する。複数税率なら合算する。記載がなく判断できなければ 0。
+
 - low_confidence_fields: 上記4項目のうち、画像のぼやけ・かすれ・記載の曖昧さ等で「自信が持てない／推測に頼った」フィールド名だけを配列で挙げる（"date" / "amount" / "payee" / "account"）。明確に読み取れた項目は含めない。すべて自信があれば空配列 [] を返す。ユーザーの目視確認を促すための申告なので、迷ったら含める。
 
 # ルール
@@ -55,6 +65,19 @@ const RECEIPT_SCHEMA = {
           amount: { type: "integer", description: "税込総額の整数（円）" },
           payee: { type: "string", description: "支払先" },
           account: { type: "string", description: "勘定科目" },
+          registration_number: {
+            type: "string",
+            description: '適格請求書発行事業者の登録番号（"T"＋13桁）。無ければ ""',
+          },
+          tax_rate: {
+            type: "string",
+            description: "適用税率区分",
+            enum: ["10%", "8%", "10%・8%", "対象外", ""],
+          },
+          tax_amount: {
+            type: "integer",
+            description: "消費税額の整数（円）。不明なら 0",
+          },
           low_confidence_fields: {
             type: "array",
             description: "自信が持てない（要確認の）フィールド名の一覧。確実な項目は含めない。",
@@ -64,7 +87,16 @@ const RECEIPT_SCHEMA = {
             },
           },
         },
-        required: ["date", "amount", "payee", "account", "low_confidence_fields"],
+        required: [
+          "date",
+          "amount",
+          "payee",
+          "account",
+          "registration_number",
+          "tax_rate",
+          "tax_amount",
+          "low_confidence_fields",
+        ],
         additionalProperties: false,
       },
     },
@@ -78,8 +110,14 @@ type ExtractedReceipt = {
   amount: number;
   payee: string;
   account: string;
+  registration_number?: string;
+  tax_rate?: string;
+  tax_amount?: number;
   low_confidence_fields?: string[];
 };
+
+// 税率区分の正規化（想定外の値はそのまま通さず空にする）
+const VALID_TAX_RATES = new Set(["10%", "8%", "10%・8%", "対象外", ""]);
 
 export async function POST(req: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -191,6 +229,15 @@ export async function POST(req: Request) {
       amount: Number.isFinite(Number(r.amount)) ? Math.round(Number(r.amount)) : 0,
       payee: typeof r.payee === "string" ? r.payee : "",
       account: typeof r.account === "string" ? r.account : "",
+      registrationNumber:
+        typeof r.registration_number === "string" ? r.registration_number : "",
+      taxRate:
+        typeof r.tax_rate === "string" && VALID_TAX_RATES.has(r.tax_rate)
+          ? r.tax_rate
+          : "",
+      taxAmount: Number.isFinite(Number(r.tax_amount))
+        ? Math.max(0, Math.round(Number(r.tax_amount)))
+        : 0,
       needsReview: Array.isArray(r.low_confidence_fields)
         ? (r.low_confidence_fields.filter((f): f is ReceiptField =>
             VALID_FIELDS.includes(f as ReceiptField),

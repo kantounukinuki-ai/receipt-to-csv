@@ -24,7 +24,7 @@ import {
 import { AffiliateCard } from "@/components/affiliate-card";
 import { ComparisonTable } from "@/components/comparison-table";
 import type { ReceiptRow, ReceiptField } from "@/lib/types";
-import { ACCOUNT_OPTIONS } from "@/lib/types";
+import { ACCOUNT_OPTIONS, TAX_RATE_OPTIONS } from "@/lib/types";
 import { downloadCsv, CSV_FORMATS, type CsvFormat } from "@/lib/csv";
 import { estimatePain } from "@/lib/estimate";
 import { PRIMARY_AFFILIATE, SECONDARY_AFFILIATE } from "@/lib/affiliate";
@@ -92,6 +92,9 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
         amount: 0,
         payee: "",
         account: "",
+        registrationNumber: "",
+        taxRate: "",
+        taxAmount: 0,
       },
     ]);
   }
@@ -161,13 +164,16 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
 
       {/* 編集可能テーブル（モバイルは横スクロール） */}
       <div className="overflow-x-auto rounded-xl border">
-        <Table className="min-w-[640px]">
+        <Table className="min-w-[980px]">
           <TableHeader>
             <TableRow className="bg-muted/50">
               <TableHead className="w-40">日付</TableHead>
-              <TableHead className="w-32 text-right">金額（円）</TableHead>
+              <TableHead className="w-28 text-right">金額（円）</TableHead>
+              <TableHead className="w-28 text-right">消費税額</TableHead>
+              <TableHead className="w-28">税率</TableHead>
               <TableHead>支払先</TableHead>
-              <TableHead className="w-44">勘定科目</TableHead>
+              <TableHead className="w-40">勘定科目</TableHead>
+              <TableHead className="w-44">登録番号（インボイス）</TableHead>
               <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
@@ -200,6 +206,27 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
                 </TableCell>
                 <TableCell>
                   <Input
+                    type="number"
+                    inputMode="numeric"
+                    value={row.taxAmount}
+                    onChange={(e) =>
+                      updateRow(row.id, { taxAmount: Number(e.target.value) })
+                    }
+                    placeholder="0"
+                    className="h-9 text-right"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    value={row.taxRate}
+                    onChange={(e) => updateRow(row.id, { taxRate: e.target.value })}
+                    list="tax-rate-options"
+                    placeholder="10%"
+                    className="h-9"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
                     value={row.payee}
                     onChange={(e) => updateRow(row.id, { payee: e.target.value })}
                     placeholder="支払先"
@@ -220,6 +247,16 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
                   />
                 </TableCell>
                 <TableCell>
+                  <Input
+                    value={row.registrationNumber}
+                    onChange={(e) =>
+                      updateRow(row.id, { registrationNumber: e.target.value })
+                    }
+                    placeholder="T1234567890123"
+                    className="h-9"
+                  />
+                </TableCell>
+                <TableCell>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -237,6 +274,11 @@ export function ResultView({ rows, setRows, previewUrl, onAddMore, onReset }: Pr
         <datalist id="account-options">
           {ACCOUNT_OPTIONS.map((a) => (
             <option key={a} value={a} />
+          ))}
+        </datalist>
+        <datalist id="tax-rate-options">
+          {TAX_RATE_OPTIONS.map((t) => (
+            <option key={t} value={t} />
           ))}
         </datalist>
       </div>
