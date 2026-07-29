@@ -1,0 +1,34 @@
+name: receipt_raku
+description: 領収書らくらくCSV モバイル（撮る→抽出→アカウント同期）。Web版と /api/extract・Firebaseを共有。
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # Firebase（Web版と同一プロジェクト）
+  firebase_core: ^3.6.0
+  firebase_auth: ^5.3.1
+  cloud_firestore: ^5.4.4
+
+  # 認証プロバイダ
+  google_sign_in: ^6.2.1
+  sign_in_with_apple: ^6.1.3
+
+  # 撮影・選択、通信、課金、整形
+  image_picker: ^1.1.2
+  http: ^1.2.2
+  in_app_purchase: ^3.2.0
+  intl: ^0.19.0
+  url_launcher: ^6.3.0
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

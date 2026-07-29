@@ -1,0 +1,28 @@
+# Flutter/Dart 生成物
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+.pub-cache/
+.pub/
+
+# IDE
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+
+# ネイティブ生成物（flutter create で生成、実機ビルドの副産物）
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Runner/GoogleService-Info.plist
+android/.gradle/
+android/local.properties
+**/google-services.json
+
+# macOS
+.DS_Store
