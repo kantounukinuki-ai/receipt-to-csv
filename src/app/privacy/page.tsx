@@ -45,7 +45,19 @@ export default function PrivacyPage() {
         <Section title="1. 取得する情報と取り扱い">
           <p>
             <strong className="text-foreground">アップロードされた画像：</strong>
-            領収書・レシートの画像は、記載内容をデータ化する目的のみに使用します。当サイトのサーバーに永続的に保存することはなく、データ化の処理のために外部のAI解析サービス（Anthropic）へ送信し、処理後はテーブル表示用のテキストデータのみを利用者の画面に返します。
+            領収書・レシートの画像は、記載内容をデータ化する目的のみに使用します。当サイトのサーバーに永続的に保存することはなく、データ化の処理のために外部のAI解析サービス（Anthropic）へ送信し、処理後はテーブル表示用のテキストデータのみを利用者の画面に返します。ログインの有無にかかわらず、領収書画像を保存することはありません。
+          </p>
+          <p>
+            <strong className="text-foreground">アカウント情報・抽出データ（ログイン利用時）：</strong>
+            ログインしてご利用の場合、認証のためのアカウント情報（メールアドレス等）と、
+            <strong className="text-foreground">抽出後の構造化データ（日付・金額・支払先・勘定科目・登録番号・税率・消費税額など）</strong>
+            を、Google の Firebase（Authentication / Cloud Firestore）に保存します。これは明細の保存・パソコンやアプリ間での同期のために利用します。
+            <strong className="text-foreground">領収書画像そのものは保存しません。</strong>
+            ログインせずにご利用の場合は、抽出結果はご利用中の画面内でのみ扱い、当サイトのアカウントには保存しません（保存しないモード）。保存したデータは、明細一覧の画面からご自身で削除できます。
+          </p>
+          <p>
+            <strong className="text-foreground">決済情報：</strong>
+            有料プランのお支払いは決済代行サービス（Stripe）を通じて処理します。クレジットカード番号等の決済情報は Stripe が取り扱い、当サイトのサーバーが保持することはありません。
           </p>
           <p>
             <strong className="text-foreground">アクセス解析情報：</strong>
@@ -69,6 +81,8 @@ export default function PrivacyPage() {
           <p>サービス提供のため、以下の外部サービスを利用します。</p>
           <ul className="list-disc space-y-1 pl-5">
             <li>Anthropic（アップロード画像のAI解析・データ化）</li>
+            <li>Google Firebase（ログイン認証・抽出データの保存。※ログイン利用時）</li>
+            <li>Stripe（有料プランの決済処理。※有料プランご利用時）</li>
             <li>Vercel（ホスティングおよびアクセス解析）</li>
             <li>A8.net（アフィリエイト広告の配信・成果計測）</li>
           </ul>

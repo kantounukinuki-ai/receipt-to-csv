@@ -1,5 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ACCOUNT_OPTIONS, type ReceiptField } from "@/lib/types";
+import {
+  authenticateUid,
+  checkUserQuota,
+  consumeUserQuota,
+  checkAnonQuota,
+  consumeAnonQuota,
+} from "@/lib/entitlements";
 
 const VALID_FIELDS: ReceiptField[] = ["date", "amount", "payee", "account"];
 
@@ -157,6 +164,58 @@ export async function POST(req: Request) {
     );
   }
 
+  // ============================================================
+  // 認証＋無料枠ゲート（★API原価の暴走を防ぐ生命線）
+  //  - 認証ユーザー：free=15枚/月・paid=150枚/月（超過ならClaudeを呼ばない）
+  //  - 未ログイン：IP×日で少数に抑制
+  //  - Firebase未構成時は authenticateUid=null / checkAnonQuota=素通り となり既存挙動を維持
+  //  - 消費（インクリメント）は抽出「成功後」のみ（下部で実施）
+  // ============================================================
+  let uid: string | null = null;
+  let anonKey = "";
+  try {
+    uid = await authenticateUid(req);
+    if (uid) {
+      const q = await checkUserQuota(uid);
+      if (!q.ok) {
+        return Response.json(
+          {
+            error:
+              q.plan === "paid"
+                ? `今月のご利用が上限（${q.limit}枚）に達しました。フェアユースのため翌月まで少しお待ちください。`
+                : `今月の無料枠（${q.limit}枚）を使い切りました。アップグレードすると月${150}枚までご利用いただけます。`,
+            code: "quota_exceeded",
+            plan: q.plan,
+            limit: q.limit,
+            used: q.used,
+          },
+          { status: 402 },
+        );
+      }
+    } else {
+      const a = await checkAnonQuota(req);
+      if (!a.ok) {
+        return Response.json(
+          {
+            error:
+              "無料でお試しいただける回数の上限に達しました。ログインすると毎月15枚まで無料でご利用いただけます。",
+            code: "anon_limit",
+            limit: a.limit,
+          },
+          { status: 429 },
+        );
+      }
+      anonKey = a.key;
+    }
+  } catch (gateError) {
+    // ゲート基盤（Firebase/Firestore）の障害時は、原価暴走を避けるため一時停止（フェイルクローズ）。
+    console.error("entitlement gate error:", gateError);
+    return Response.json(
+      { error: "ただいま混み合っています。少し時間をおいて再度お試しください。" },
+      { status: 503 },
+    );
+  }
+
   const client = new Anthropic({ apiKey });
 
   // 年が印字されていないレシートの年推定を安定させるため、本日の日付（JST）を渡す。
@@ -255,6 +314,15 @@ export async function POST(req: Request) {
           ))
         : [],
     }));
+
+    // 抽出成功時のみ使用回数を加算（原価に対応する実消費だけを計上）。
+    // 計上失敗は致命ではないため、結果は返しつつログのみ残す。
+    try {
+      if (uid) await consumeUserQuota(uid);
+      else await consumeAnonQuota(anonKey);
+    } catch (usageError) {
+      console.error("usage increment failed:", usageError);
+    }
 
     return Response.json({ rows });
   } catch (error) {
