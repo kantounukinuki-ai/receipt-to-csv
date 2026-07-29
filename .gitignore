@@ -42,3 +42,5 @@ next-env.d.ts
 
 .vercel
 .env*
+# ただしサンプル（実値を含まない）はコミットする
+!.env.example
