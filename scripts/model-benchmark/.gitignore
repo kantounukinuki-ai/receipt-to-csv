@@ -1,0 +1,5 @@
+# 実データ・実行結果はコミットしない（領収書はPIIを含みうる）
+images/*
+!images/.gitkeep
+ground-truth.json
+results.json

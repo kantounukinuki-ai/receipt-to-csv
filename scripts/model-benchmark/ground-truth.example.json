@@ -1,0 +1,21 @@
+{
+  "_readme": "このファイルを ground-truth.json にコピーして編集してください。キー = images/ 内の画像ファイル名。値 = その領収書の正解データ（人が目視で作成）。登録番号・税率・消費税額が無い領収書は registrationNumber:\"\", taxRate:\"\", taxAmount:0 とする。account(勘定科目)はAIの推測なので参考値。",
+  "receipt-01.jpg": {
+    "date": "2024-05-03",
+    "amount": 1980,
+    "payee": "セブンイレブン",
+    "account": "消耗品費",
+    "registrationNumber": "T1234567890123",
+    "taxRate": "10%・8%",
+    "taxAmount": 158
+  },
+  "receipt-02.jpg": {
+    "date": "2024-06-15",
+    "amount": 3200,
+    "payee": "スターバックス",
+    "account": "会議費",
+    "registrationNumber": "",
+    "taxRate": "10%",
+    "taxAmount": 290
+  }
+}

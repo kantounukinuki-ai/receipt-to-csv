@@ -7,9 +7,11 @@ export const runtime = "nodejs";
 // 画像解析はそれなりに時間がかかるので余裕を持たせる（Vercel等での実行上限に応じて調整）
 export const maxDuration = 60;
 
-// ユーザーが ANTHROPIC_MODEL を指定しなければ最新の最上位モデルを使う。
-// コスト優先なら "claude-haiku-4-5"、バランス重視なら "claude-sonnet-4-6" に差し替え可能。
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-4-8";
+// モデル比較ベンチマーク（実レシート10枚×3モデル）で、Sonnet 4.6 は
+// 致命項目（金額100%・日付）で Opus 4.8 と同精度、かつ約半額だったため既定に採用。
+// 環境変数 ANTHROPIC_MODEL で上書き可能（精度最優先なら "claude-opus-4-8"、
+// コスト最優先なら "claude-haiku-4-5"）。
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
 
 // Anthropic Vision がサポートする画像形式
 const SUPPORTED_MEDIA_TYPES = new Set([
@@ -26,7 +28,7 @@ const SYSTEM_PROMPT = `あなたは日本の個人事業主の経理を支援す
 アップロードされた画像から、確定申告・記帳に使える正確な取引データを抽出します。
 
 # 抽出する項目（1取引ごと）
-- date: 取引日。必ず西暦の "YYYY-MM-DD" 形式。和暦（令和/平成）は西暦に変換する（例: 令和6年5月3日 → 2024-05-03）。年の記載がなければ、レシート全体の文脈から最も妥当な年を推定する。日付が全く読み取れない場合は空文字 ""。
+- date: 取引日。必ず西暦の "YYYY-MM-DD" 形式。和暦（令和/平成）は西暦に変換する（例: 令和6年5月3日 → 2024-05-03）。年が印字されていない場合は、ユーザーメッセージで与えられる「本日の日付」を基準に最も妥当な年を推定する（レシートの取引日は通常、本日または直近数日〜数週間前。本日より未来の日付にはしない）。日付が全く読み取れない場合は空文字 ""。
 - amount: 支払総額（税込の合計金額）の数値のみ。円記号・カンマ・小数点・「円」などは含めず、整数で返す（例: ¥1,980 → 1980）。「合計」「お会計」「ご利用金額」に相当する最終的な税込総額を採用する。複数候補があれば税込総額を優先。
 - payee: 支払先（店舗名・会社名・施設名）。ロゴや発行者名から判断する。屋号と運営会社が併記されている場合は、利用者が識別しやすい店舗名を優先。
 - account: 推測される勘定科目。必ず次のいずれかから最も適切なものを1つ選ぶ:
@@ -157,6 +159,15 @@ export async function POST(req: Request) {
 
   const client = new Anthropic({ apiKey });
 
+  // 年が印字されていないレシートの年推定を安定させるため、本日の日付（JST）を渡す。
+  // Vercel実行環境はUTCなので、日付境界のズレを避けるため Asia/Tokyo で整形する（en-CA → YYYY-MM-DD）。
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
   try {
     const message = await client.messages.create({
       model: MODEL,
@@ -180,7 +191,7 @@ export async function POST(req: Request) {
             },
             {
               type: "text",
-              text: "この画像に写っている領収書・レシートの情報を抽出してください。",
+              text: `この画像に写っている領収書・レシートの情報を抽出してください。\n参考: 本日の日付は ${today} です。レシートに年（西暦・和暦）が印字されていない場合は、これを基準に取引年を推定してください（本日より未来の日付にはしないこと）。`,
             },
           ],
         },
