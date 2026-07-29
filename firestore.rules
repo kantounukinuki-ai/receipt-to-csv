@@ -1,0 +1,56 @@
+rules_version = '2';
+
+// ============================================================
+// Firestore セキュリティルール（財務データを他ユーザーから完全隔離）
+// ------------------------------------------------------------
+// 原則：
+//  - ユーザーは自分の users/{uid} 配下のみ読み書き可。
+//  - plan / usage 等の「課金・原価に関わる値」はサーバー(Admin SDK)が管理し、
+//    クライアントからの直接書き換えを禁止（Admin SDK はルールをバイパスする）。
+//  - receipts（明細）は本人のみ読み書き可。
+//  - anonUsage 等の内部コレクションはクライアントから一切アクセス不可。
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- ユーザードキュメント ---
+    match /users/{uid} {
+      // 本人のみ読み取り可（残枠・プラン表示に使用）
+      allow read: if request.auth != null && request.auth.uid == uid;
+      // plan / usageThisMonth / subscription はサーバーが管理。
+      // クライアントからの作成・更新・削除は全面禁止。
+      allow write: if false;
+
+      // --- 明細（抽出後の構造化データ。画像は保存しない） ---
+      match /receipts/{receiptId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+
+        // 作成・更新は本人のみ。想定フィールドのみ許可し、型を最低限検証する。
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && isValidReceipt(request.resource.data);
+
+        allow delete: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // --- それ以外（anonUsage 等の内部データ）はクライアント不可 ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+// 明細の最低限のバリデーション（財務データの取り違え・不正投入を抑止）
+function isValidReceipt(d) {
+  return d.date is string
+    && d.amount is number
+    && d.payee is string
+    && d.account is string
+    && d.invoiceNumber is string
+    && d.taxRate is string
+    && d.taxAmount is number
+    && d.needsReview is bool
+    && d.status in ['draft', 'confirmed'];
+}

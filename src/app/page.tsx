@@ -13,7 +13,10 @@ import { UploadZone } from "@/components/upload-zone";
 import { LoadingOverlay } from "@/components/loading-overlay";
 import { ResultView } from "@/components/result-view";
 import { HomeContent } from "@/components/home-content";
+import { AccountMenu } from "@/components/account-menu";
 import { prepareImageForUpload } from "@/lib/image";
+import { useAuth } from "@/lib/auth-context";
+import { saveReceipts } from "@/lib/receipts-repo";
 import type { ReceiptRow } from "@/lib/types";
 
 type Phase = "upload" | "loading" | "result" | "error";
@@ -25,21 +28,35 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const auth = useAuth();
 
-  // 1枚ぶんの抽出。失敗時は例外を投げる。
-  async function extractRowsFromFile(file: File): Promise<ReceiptRow[]> {
+  // 1枚ぶんの抽出。失敗時は例外を投げる（上限エラーは status を付与）。
+  async function extractRowsFromFile(
+    file: File,
+    token: string | null,
+  ): Promise<ReceiptRow[]> {
     // クライアント側でリサイズ＆JPEG正規化してから送信
     const { base64, mediaType } = await prepareImageForUpload(file);
 
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    // ログイン中は Firebase IDトークンを付与（無料枠ゲート・明細同期のため）
+    if (token) headers.Authorization = `Bearer ${token}`;
+
     const res = await fetch("/api/extract", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ imageBase64: base64, mediaType }),
     });
 
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data?.error ?? "解析に失敗しました。");
+      const err = new Error(data?.error ?? "解析に失敗しました。") as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = res.status;
+      err.code = data?.code;
+      throw err;
     }
 
     const newRows: ReceiptRow[] = Array.isArray(data.rows) ? data.rows : [];
@@ -60,6 +77,9 @@ export default function Home() {
     setProgress({ current: 0, total: files.length });
     setPhase("loading");
 
+    // ログイン中は Firebase IDトークンを1回取得して各リクエストに付与
+    const token = await auth.getIdToken();
+
     // 1枚ずつ順番に解析（レート制限に優しく、進捗も出せる）
     const collected: ReceiptRow[] = [];
     const failures: string[] = [];
@@ -67,8 +87,16 @@ export default function Home() {
     for (let i = 0; i < files.length; i++) {
       setProgress({ current: i + 1, total: files.length });
       try {
-        collected.push(...(await extractRowsFromFile(files[i])));
+        collected.push(...(await extractRowsFromFile(files[i], token)));
       } catch (e) {
+        const status = (e as { status?: number }).status;
+        // 上限（無料枠・匿名制限）到達時は以降を中止して案内する
+        if (status === 402 || status === 429) {
+          setProgress(null);
+          setError((e as Error).message);
+          setPhase("error");
+          return;
+        }
         failures.push(files[i].name || `画像${i + 1}`);
         // 失敗しても残りの画像は続行
         console.warn("抽出失敗:", files[i].name, e);
@@ -88,12 +116,29 @@ export default function Home() {
       return;
     }
 
+    // ログイン中はアカウント（Firestore）へ保存＝Webにも同期反映
+    let saveNote: string | null = null;
+    if (auth.user && collected.length > 0) {
+      try {
+        await saveReceipts(auth.user.uid, collected);
+        saveNote = `${collected.length}件をアカウントに保存しました（「明細」から確認・編集できます）。`;
+      } catch (e) {
+        console.error("Firestore保存に失敗:", e);
+        saveNote = "アカウントへの保存に失敗しました（結果はこの画面で編集・CSV出力できます）。";
+      }
+    }
+
     // 既存の行に追記（複数枚ぶんをまとめて追加）
     setRows((prev) => [...prev, ...collected]);
     setNotice(
-      failures.length > 0
-        ? `${files.length}枚中 ${failures.length}枚は読み取れませんでした（${failures.join("、")}）。残りを追加しました。`
-        : null,
+      [
+        failures.length > 0
+          ? `${files.length}枚中 ${failures.length}枚は読み取れませんでした（${failures.join("、")}）。残りを追加しました。`
+          : null,
+        saveNote,
+      ]
+        .filter(Boolean)
+        .join(" ") || null,
     );
     setPhase("result");
   }
@@ -129,6 +174,9 @@ export default function Home() {
             <p className="text-xs text-muted-foreground">
               撮るだけでデータ化 → Excel対応CSV出力
             </p>
+          </div>
+          <div className="ml-auto">
+            <AccountMenu />
           </div>
         </div>
       </header>
